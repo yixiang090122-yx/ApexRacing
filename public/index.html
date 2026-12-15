@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APEX 1v1 — 3D Three.js Racing</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Auth Overlay -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-logo">APEX<span>1v1</span></div>
+      <p class="auth-subtitle">Real Horsepower. Realistic Shifting. 1v1 &amp; Bot Racing.</p>
+
+      <div class="auth-tabs">
+        <button id="tab-login" class="auth-tab active">Log In</button>
+        <button id="tab-register" class="auth-tab">Sign Up</button>
+      </div>
+
+      <form id="auth-form" class="auth-form">
+        <input type="text" id="auth-username" placeholder="Username" required minlength="2" />
+        <input type="password" id="auth-password" placeholder="Password" required minlength="3" />
+        <div id="auth-error" class="error-msg hidden"></div>
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-full">Log In</button>
+      </form>
+
+      <div class="divider"><span>OR</span></div>
+      <button id="btn-guest" class="btn btn-secondary btn-full">Continue as Guest (Progress Not Saved)</button>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-logo small">APEX<span>1v1</span></div>
+        <nav class="nav-links">
+          <button class="nav-btn active" data-view="race">Race</button>
+          <button class="nav-btn" data-view="garage">Garage</button>
+          <button class="nav-btn" data-view="dealership">Dealership</button>
+          <button class="nav-btn" data-view="profile">Profile &amp; Stats</button>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <div id="user-badges" class="user-badges">
+          <span class="badge badge-user" id="badge-username">Player</span>
+          <span class="badge badge-cash" id="badge-currency">$2,000</span>
+          <span class="badge badge-level" id="badge-level">LVL 1</span>
+          <button id="btn-redeem-reward" class="badge badge-reward hidden">🎁 Level Reward!</button>
+        </div>
+        <button id="btn-sfx-toggle" class="btn btn-ghost btn-sm">🔊 Sound On</button>
+        <button id="btn-logout" class="btn btn-ghost btn-sm">Logout</button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- RACE VIEW -->
+      <section id="view-race" class="view active">
+        <div class="race-controls-bar">
+          <div class="control-group">
+            <label>Mode:</label>
+            <select id="race-mode">
+              <option value="bot">Solo vs Bot</option>
+              <option value="1v1">1v1 Local (2 Players)</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label>Gear Shifting:</label>
+            <select id="gear-mode">
+              <option value="automatic">Automatic (W/S)</option>
+              <option value="realistic">Realistic (Q Down / E Up)</option>
+              <option value="manual">Manual (Clutch L-Shift + Q/E)</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label>Track:</label>
+            <select id="track-distance">
+              <option value="402">1/4 Mile Drag (402m)</option>
+              <option value="804">1/2 Mile Sprint (804m)</option>
+              <option value="1200">Street Circuit (1200m)</option>
+              <option value="sepang">Sepang International Circuit</option>
+            </select>
+          </div>
+          <div class="control-group hidden" id="sepang-laps-group">
+            <label>Laps:</label>
+            <select id="sepang-laps">
+              <option value="1">1 Lap (3:00)</option>
+              <option value="2">2 Laps (4:00)</option>
+              <option value="3">3 Laps (5:00)</option>
+            </select>
+          </div>
+          <button id="btn-cam-mode" class="btn btn-secondary btn-sm">🎥 Cam: Chase [C]</button>
+          <button id="btn-start-race" class="btn btn-primary">🏁 Start Race</button>
+        </div>
+
+        <!-- Scoreboard & Streak -->
+        <div class="scoreboard">
+          <div class="score-card p1">
+            <div class="score-label" id="p1-label">Player 1</div>
+            <div class="score-pts"><span id="p1-points">0</span> pts</div>
+            <div class="score-car" id="p1-car-name">—</div>
+          </div>
+          <div class="streak-center">
+            <div class="streak-title">WIN STREAK</div>
+            <div class="streak-value" id="streak-value">0</div>
+            <div class="streak-holder" id="streak-holder">No winner yet</div>
+          </div>
+          <div class="score-card p2">
+            <div class="score-label" id="p2-label">Bot</div>
+            <div class="score-pts"><span id="p2-points">0</span> pts</div>
+            <div class="score-car" id="p2-car-name">—</div>
+          </div>
+        </div>
+
+        <!-- 3D Three.js Track with Top-Left & Top-Right Speedometer HUDs -->
+        <div class="track-wrapper" id="track-wrapper">
+          <canvas id="race-canvas" width="1100" height="420"></canvas>
+
+          <div id="sepang-timer-badge" class="sepang-timer-badge hidden">⏱️ 3:00</div>
+
+          <!-- Top-Left P1 Speedometer HUD -->
+          <div class="hud-overlay hud-left">
+            <div class="hud-header">
+              <span>Player 1</span>
+              <span id="p1-gear-badge" class="gear-badge">N</span>
+            </div>
+            <div class="hud-stats">
+              <div class="speed-readout"><strong id="p1-speed">0</strong> <span>KM/H</span></div>
+              <div class="rpm-readout">RPM <strong id="p1-rpm">800</strong></div>
+            </div>
+            <div class="rpm-bar-bg"><div id="p1-rpm-bar" class="rpm-bar-fill"></div></div>
+            <div id="p1-nitro-wrap" class="nitro-wrap hidden">
+              N2O <progress id="p1-nitro" value="100" max="100"></progress> <span class="key-hint">[L-SHIFT]</span>
+            </div>
+            <div id="p1-stall-alert" class="stall-alert hidden">
+              ⚠️ STALLED! Hold <strong>L-Shift + S + F</strong>
+            </div>
+          </div>
+
+          <!-- Top-Right P2/Bot Speedometer HUD -->
+          <div class="hud-overlay hud-right">
+            <div class="hud-header">
+              <span id="p2-hud-title">Bot</span>
+              <span id="p2-gear-badge" class="gear-badge p2">N</span>
+            </div>
+            <div class="hud-stats">
+              <div class="speed-readout"><strong id="p2-speed">0</strong> <span>KM/H</span></div>
+              <div class="rpm-readout">RPM <strong id="p2-rpm">800</strong></div>
+            </div>
+            <div class="rpm-bar-bg"><div id="p2-rpm-bar" class="rpm-bar-fill p2"></div></div>
+            <div id="p2-nitro-wrap" class="nitro-wrap hidden">
+              N2O <progress id="p2-nitro" value="100" max="100"></progress> <span class="key-hint">[R-SHIFT]</span>
+            </div>
+          </div>
+
+          <div id="race-overlay" class="race-overlay hidden">
+            <div id="race-overlay-text" class="race-overlay-text">3</div>
+          </div>
+        </div>
+
+        <!-- Race Progress Bar Below Racetrack -->
+        <div class="race-progress-container">
+          <div class="progress-label">START</div>
+          <div id="race-progress-bar" class="race-progress-bar">
+            <div id="progress-p1" class="progress-marker p1" style="left:0%">P1</div>
+            <div id="progress-p2" class="progress-marker p2" style="left:0%">P2</div>
+          </div>
+          <div class="progress-label">FINISH</div>
+        </div>
+
+        <!-- Compact Controls Strip -->
+        <div class="controls-strip">
+          <span id="p1-controls-hint">P1: <strong>W</strong> Gas | <strong>S</strong> Brake | <strong>A/D</strong> Steer (Sepang) | <strong>Q/E</strong> Shift</span>
+          <span id="p2-controls-hint">AI Bot controlled</span>
+          <span style="color:#fda4af;">Emergency Stop: <strong>SPACE</strong> • Orbit Chase Cam: <strong>Right-Click + Drag</strong></span>
+        </div>
+      </section>
+
+      <!-- GARAGE VIEW -->
+      <section id="view-garage" class="view">
+        <div class="section-header">
+          <h2>Performance Garage</h2>
+          <p id="garage-subtitle">Inspect, tune, and customize your vehicles.</p>
+        </div>
+
+        <div class="garage-showroom" id="garage-showroom"></div>
+
+        <div class="garage-layout">
+          <div id="garage-car-list" class="car-list"></div>
+          <div id="garage-mod-panel" class="mod-panel">
+            <h3>Modifications &amp; Customization</h3>
+            <div id="mod-car-info" class="mod-car-info"></div>
+            <div id="mod-options" class="mod-options"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DEALERSHIP VIEW -->
+      <section id="view-dealership" class="view">
+        <div class="section-header dealership-header">
+          <div>
+            <h2>APEX Dealership Showroom</h2>
+            <p id="dealership-subtitle">Acquire factory machines with your race earnings.</p>
+          </div>
+          <div id="dealership-filters" class="filter-pills"></div>
+        </div>
+        <div id="dealership-grid" class="dealership-grid"></div>
+      </section>
+
+      <!-- PROFILE VIEW -->
+      <section id="view-profile" class="view">
+        <div class="section-header">
+          <h2>Driver Profile &amp; Telemetry</h2>
+        </div>
+        <div id="profile-content" class="profile-content"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Level-Up Reward Modal -->
+  <div id="reward-modal" class="modal hidden">
+    <div class="modal-card">
+      <h2>🎉 Level Up Reward!</h2>
+      <p>You reached a new level! Choose one reward to redeem:</p>
+      <div class="reward-choices">
+        <button class="reward-btn" data-choice="car_crate">
+          <span class="reward-icon">🚗</span>
+          <strong>Car Crate</strong>
+          <small>1 Random Unowned Car</small>
+        </button>
+        <button class="reward-btn" data-choice="parts_crate">
+          <span class="reward-icon">🔧</span>
+          <strong>Car Parts Crate</strong>
+          <small>Random Turbo, Supercharger, Nitro, or Bodykit</small>
+        </button>
+        <button class="reward-btn" data-choice="currency">
+          <span class="reward-icon">💵</span>
+          <strong>Extra Currency</strong>
+          <small>+$1,500 Cash</small>
+        </button>
+      </div>
+      <div id="reward-result" class="reward-result hidden"></div>
+      <button id="btn-close-reward" class="btn btn-secondary">Close</button>
+    </div>
+  </div>
+
+  <script src="/sfx.js"></script>
+  <script src="/car-renderer.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
